@@ -26,6 +26,14 @@
   to = "/rooms/bamboo"
   status = 302
 
+# Booking opens ReservationKey directly. Inside an embedded frame, browsers drop
+# ReservationKey's session cookie and block Stripe, so "Make Reservation" fails with "Bad Request".
+[[redirects]]
+  from = "/book"
+  to = "https://v2.reservationkey.com/3655/reserve/c"
+  status = 302
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/404"
