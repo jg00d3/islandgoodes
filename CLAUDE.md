@@ -113,7 +113,7 @@ Fonts: Playfair Display (headings), Inter (body)
 
 | Service | Purpose |
 |---------|---------|
-| ReservationKey | Booking page; `/book` redirects to it (the old iframe in book.astro broke submissions) |
+| ReservationKey | Booking page; `/book` redirects to it. Do not embed it in an iframe (submissions fail with Bad Request); old page kept at `src/pages/_old-book.astro` |
 | Matterport | 3D tour iframe at `/tour` (ID: zrMG54r6RUx) |
 | Tawk.to | Live chat (toggle-able via admin, suppressed when AI chat active) |
 | Anthropic Claude | AI chat concierge (toggle-able via admin `aiChatEnabled`) |
