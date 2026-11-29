@@ -28,10 +28,11 @@
 
 # Booking opens ReservationKey directly. Inside an embedded frame, browsers drop
 # ReservationKey's session cookie and block Stripe, so "Make Reservation" fails with "Bad Request".
+# The book function counts the click for the weekly report, then forwards to ReservationKey.
 [[redirects]]
   from = "/book"
-  to = "https://v2.reservationkey.com/3655/reserve/c"
-  status = 302
+  to = "/.netlify/functions/book"
+  status = 200
   force = true
 
 [[redirects]]

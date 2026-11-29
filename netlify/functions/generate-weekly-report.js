@@ -5,6 +5,7 @@
 import { requireAdminOrJob } from './lib/admin-auth.js';
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { Resend } from 'resend';
+import { countBookingClicks, checkBookingFlow } from './lib/booking.js';
 
 const NOTIFY_EMAILS = ['sysadmroot@gmail.com', 'goodegarvin@gmail.com'];
 
@@ -188,7 +189,6 @@ function parseDailyTrend(response) {
 }
 
 function extractBookingInterest(pages) {
-  const bookPage = pages.find(p => p.path === '/book' || p.path === '/book/');
   const rooms = [];
   for (const p of pages) {
     const normalized = p.path.replace(/\/$/, '');
@@ -198,7 +198,7 @@ function extractBookingInterest(pages) {
   }
   // Sort rooms by views descending
   rooms.sort((a, b) => b.views - a.views);
-  return { bookPage, rooms };
+  return { rooms };
 }
 
 function buildEmailHtml(dateLabel, thisWeek, prevWeek, pages, sources, devices, dailyTrend, booking) {
@@ -232,12 +232,15 @@ function buildEmailHtml(dateLabel, thisWeek, prevWeek, pages, sources, devices, 
       </tr>
     </table>`;
 
-  // Booking interest box
+  // Booking interest box. /book now forwards straight to ReservationKey, so Google Analytics
+  // no longer sees it; the site counts Book button clicks itself.
   let bookingHtml = '';
-  if (booking.bookPage || booking.rooms.length > 0) {
-    const bookLine = booking.bookPage
-      ? `<div style="margin-bottom: 8px;"><strong>Booking page</strong> (/book): <strong>${booking.bookPage.views}</strong> views from <strong>${booking.bookPage.users}</strong> visitors</div>`
-      : '';
+  {
+    const clicksChange = booking.clicks && booking.prevClicks ? pctChange(booking.clicks.total, booking.prevClicks.total) : null;
+    const bookLine = booking.clicks
+      ? `<div style="margin-bottom: 8px;"><strong>Book button clicks:</strong> <strong>${booking.clicks.total}</strong>${clicksChange ? ` <span style="color: ${clicksChange.color};">${clicksChange.text}</span>` : ''}
+          <div style="font-size: 13px; color: #555; margin-top: 4px;">Compare with the online reservations in ReservationKey for the same week. Lots of clicks but no reservations means guests may be getting stuck.</div></div>`
+      : '<div style="margin-bottom: 8px;"><strong>Book button clicks:</strong> could not be counted this week</div>';
     const roomsLine = booking.rooms.length > 0
       ? `<div><strong>Room pages:</strong> ${booking.rooms.map(r => `${r.name} (${r.views})`).join(' &middot; ')}</div>`
       : '';
@@ -246,6 +249,21 @@ function buildEmailHtml(dateLabel, thisWeek, prevWeek, pages, sources, devices, 
         <div style="font-weight: bold; color: #1b6b5a; margin-bottom: 8px; font-size: 15px;">Booking Interest</div>
         ${bookLine}
         ${roomsLine}
+      </div>`;
+  }
+
+  // Booking page check
+  let bookingCheckHtml = '';
+  if (booking.check) {
+    const ok = booking.check.ok;
+    const steps = booking.check.steps.map(s =>
+      `<div style="font-size: 13px; margin-top: 4px;">${s.ok ? '&#10003;' : '&#10007;'} ${escapeHtml(s.name)}${s.ok ? '' : `: ${escapeHtml(s.detail)}`}</div>`
+    ).join('');
+    bookingCheckHtml = `
+      <div style="background: ${ok ? '#e8f5e9' : '#fdecea'}; border-left: 4px solid ${ok ? '#27ae60' : '#c0392b'}; padding: 16px 20px; border-radius: 0 8px 8px 0; margin-bottom: 24px;">
+        <div style="font-weight: bold; color: ${ok ? '#1b6b5a' : '#c0392b'}; font-size: 15px;">Booking page check: ${ok ? 'working' : 'PROBLEM FOUND'}</div>
+        ${steps}
+        <div style="font-size: 12px; color: #777; margin-top: 8px;">The check can't place a real reservation, because that needs a card.</div>
       </div>`;
   }
 
@@ -340,6 +358,7 @@ function buildEmailHtml(dateLabel, thisWeek, prevWeek, pages, sources, devices, 
       </div>
 
       ${statsGrid}
+      ${bookingCheckHtml}
       ${bookingHtml}
       ${trendHtml}
       ${pagesHtml}
@@ -358,7 +377,11 @@ function buildEmailHtml(dateLabel, thisWeek, prevWeek, pages, sources, devices, 
     </div>`;
 }
 
-async function sendReportEmail(html, dateLabel) {
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+async function sendReportEmail(html, dateLabel, bookingProblem) {
   const resend = new Resend(process.env.RESEND_API_KEY);
 
   for (const email of NOTIFY_EMAILS) {
@@ -366,7 +389,7 @@ async function sendReportEmail(html, dateLabel) {
       await resend.emails.send({
         from: 'Island Goodes (No Reply) <noreply@islandgoodes.com>',
         to: [email],
-        subject: `Weekly Visitor Report — ${dateLabel}`,
+        subject: `${bookingProblem ? 'ACTION NEEDED: booking problem — ' : ''}Weekly Visitor Report — ${dateLabel}`,
         html,
       });
     } catch (err) {
@@ -454,12 +477,15 @@ export const handler = async (event) => {
     const devices = parseDevices(data.devices);
     const dailyTrend = parseDailyTrend(data.dailyTrend);
     const booking = extractBookingInterest(pages);
+    booking.clicks = await countBookingClicks().catch(err => { console.error('Weekly Report: click count failed:', err.message); return null; });
+    booking.prevClicks = await countBookingClicks(7, 1).catch(() => null);
+    booking.check = await checkBookingFlow().catch(err => { console.error('Weekly Report: booking check failed to run:', err.message); return null; });
 
     console.log(`Weekly Report: ${thisWeek.users} visitors, ${thisWeek.sessions} sessions, ${thisWeek.pageViews} page views`);
 
     // Build and send email
     const html = buildEmailHtml(dateRange.label, thisWeek, prevWeek, pages, sources, devices, dailyTrend, booking);
-    await sendReportEmail(html, dateRange.label);
+    await sendReportEmail(html, dateRange.label, booking.check && !booking.check.ok);
 
     console.log('Weekly Report: Email sent successfully');
 

@@ -37,6 +37,11 @@ jobs:
           RESPONSE=$(curl -s -X POST -H "x-job-token: ${{ secrets.JOBS_TOKEN }}" "https://islandgoodes.com/.netlify/functions/generate-chat-digest")
           echo "Chat Digest Response: $RESPONSE"
 
+      - name: Check the booking page (emails both owners if it fails)
+        run: |
+          RESPONSE=$(curl -s -w '\nHTTP %{http_code}' -X POST -H "x-job-token: ${{ secrets.JOBS_TOKEN }}" "https://islandgoodes.com/.netlify/functions/check-booking")
+          echo "Booking Check Response: $RESPONSE"
+
       - name: Generate weekly visitor report
         run: |
           RESPONSE=$(curl -s -X POST -H "x-job-token: ${{ secrets.JOBS_TOKEN }}" "https://islandgoodes.com/.netlify/functions/generate-weekly-report")

@@ -43,7 +43,7 @@ npm run preview  # Preview production build locally
 - `admin.astro` - Main dashboard with analytics, login, and admin tools
 - User management, activity log, image manager, change requests, contact inquiries, newsletter subscribers, photo/blog contributors, changelog, roadmap, AI chat, terminal
 
-### Netlify Functions (20)
+### Netlify Functions
 
 **Authentication:** admin-login, admin-logout, admin-validate-session, admin-set-password, admin-activate, send-password-reset, forgot-password, admin-reset-password, send-2fa, verify-2fa
 
@@ -54,6 +54,8 @@ npm run preview  # Preview production build locally
 **Email (Resend):** send-invitation, send-notification, send-contributor-response, send-inquiry-reply, change-request-notify, change-completed
 
 **Forms:** contact-form, newsletter-subscribe, blog-contributor, photo-contributor
+
+**Booking:** book (public; `/book` runs it, counts the click in the `booking-clicks` store, forwards to ReservationKey), check-booking (weekly job; emails both owners if the booking path breaks). Link every Book button to `/book`, never straight to ReservationKey, so clicks are counted. The weekly report shows clicks and the check result.
 
 **Analytics:** analytics.js (Google Analytics 4 Data API)
 
